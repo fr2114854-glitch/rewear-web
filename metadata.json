@@ -1,0 +1,6 @@
+{
+  "name": "ReWear — Preloved Fesyen Terkurasi Indonesia",
+  "description": "Platform e-commerce pakaian preloved domestik terkurasi untuk usia 16–30 tahun. 100% Curated, Washed & Steamed.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
