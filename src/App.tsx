@@ -1,39 +1,57 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AdminDashboardView } from './components/AdminDashboardView';
-import { CartDrawer } from './components/CartDrawer';
+import { CartDrawer, type CheckoutDraft } from './components/CartDrawer';
 import { CatalogView } from './components/CatalogView';
+import {
+  MyAccountView,
+  type AuthPromptRequest,
+} from './components/MyAccountView';
 import { Navbar, type ActivePage } from './components/Navbar';
 import { OrderHistoryView } from './components/OrderHistoryView';
 import { ProductDetailView } from './components/ProductDetailView';
 import { SellToReWearView } from './components/SellToReWearView';
 import type {
+  AuthUser,
   Order,
   OrderStatus,
   Product,
   ProductFilterCriteria,
+  ReturnReason,
   SellSubmission,
   SellSubmissionStatus,
+  ShippingArea,
+  ShippingCourier,
   UserRole,
 } from './types';
 import {
   loadCartIds,
+  loadCurrentUserId,
   loadOrders,
   loadProducts,
   loadPromoDismissed,
   loadRole,
   loadSellSubmissions,
+  loadUsers,
+  loadWishlistsByUser,
   saveCartIds,
+  saveCurrentUserId,
   saveOrders,
   saveProducts,
   savePromoDismissed,
   saveRole,
   saveSellSubmissions,
+  saveUsers,
+  saveWishlistsByUser,
 } from './utils/storage';
 import {
   calculateCartTotals,
   calculateSellCashback,
   EARLY_SUPPLIER_LIMIT,
   filterProducts,
+  getOrdersForAccount,
+  getSellSubmissionsForAccount,
+  getWishlistIdsForAccount,
+  restoreProductsStockForOrder,
 } from './utils/storeLogic';
 
 const INITIAL_FILTERS: ProductFilterCriteria = {
@@ -46,6 +64,15 @@ const INITIAL_FILTERS: ProductFilterCriteria = {
   weeklyDropOnly: false,
 };
 
+const INITIAL_CHECKOUT_DRAFT: CheckoutDraft = {
+  promoCode: '',
+  customerName: '',
+  whatsapp: '',
+  shippingAddress: '',
+  shippingArea: 'Surabaya & Sidoarjo',
+  courier: 'Ambil di Tempat / COD',
+};
+
 function formatNowLabel(): string {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -55,6 +82,13 @@ function formatNowLabel(): string {
 export default function App() {
   const [products, setProducts] = useState<Product[]>(() => loadProducts());
   const [cartIds, setCartIds] = useState<string[]>(() => loadCartIds());
+  const [wishlistsByUser, setWishlistsByUser] = useState<
+    Record<string, string[]>
+  >(() => loadWishlistsByUser());
+  const [users, setUsers] = useState<AuthUser[]>(() => loadUsers());
+  const [currentUserId, setCurrentUserId] = useState<string | null>(() =>
+    loadCurrentUserId()
+  );
   const [orders, setOrders] = useState<Order[]>(() => loadOrders());
   const [sellSubmissions, setSellSubmissions] = useState<SellSubmission[]>(() =>
     loadSellSubmissions()
@@ -74,6 +108,12 @@ export default function App() {
     null
   );
   const [cartOpen, setCartOpen] = useState(false);
+  const [checkoutDraft, setCheckoutDraft] = useState<CheckoutDraft>(
+    INITIAL_CHECKOUT_DRAFT
+  );
+  const [pendingCheckout, setPendingCheckout] = useState(false);
+  const [authPromptRequest, setAuthPromptRequest] =
+    useState<AuthPromptRequest | null>(null);
   const [filters, setFilters] =
     useState<ProductFilterCriteria>(INITIAL_FILTERS);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -85,6 +125,18 @@ export default function App() {
   useEffect(() => {
     saveCartIds(cartIds);
   }, [cartIds]);
+
+  useEffect(() => {
+    saveWishlistsByUser(wishlistsByUser);
+  }, [wishlistsByUser]);
+
+  useEffect(() => {
+    saveUsers(users);
+  }, [users]);
+
+  useEffect(() => {
+    saveCurrentUserId(currentUserId);
+  }, [currentUserId]);
 
   useEffect(() => {
     saveOrders(orders);
@@ -108,6 +160,26 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toastMessage]);
 
+  const currentUser = useMemo(
+    () => users.find((u) => u.id === currentUserId) || null,
+    [users, currentUserId]
+  );
+
+  const accountOrders = useMemo(
+    () => getOrdersForAccount(orders, currentUser),
+    [orders, currentUser]
+  );
+
+  const accountSellSubmissions = useMemo(
+    () => getSellSubmissionsForAccount(sellSubmissions, currentUser),
+    [sellSubmissions, currentUser]
+  );
+
+  const wishlistIds = useMemo(
+    () => getWishlistIdsForAccount(wishlistsByUser, currentUser),
+    [wishlistsByUser, currentUser]
+  );
+
   const filteredProducts = useMemo(
     () => filterProducts(products, filters),
     [products, filters]
@@ -119,6 +191,14 @@ export default function App() {
         .map((id) => products.find((p) => p.id === id))
         .filter((p): p is Product => p !== undefined && p.stockStatus === 'Ready'),
     [cartIds, products]
+  );
+
+  const wishlistProducts = useMemo(
+    () =>
+      wishlistIds
+        .map((id) => products.find((p) => p.id === id))
+        .filter((p): p is Product => p !== undefined),
+    [wishlistIds, products]
   );
 
   const selectedProduct = useMemo(
@@ -200,6 +280,137 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleGoAccount = () => {
+    setActivePage('account');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenLoginPage = () => {
+    setActivePage('account');
+    setAuthPromptRequest({
+      mode: 'login',
+      notice: 'Silakan login untuk melihat riwayat transaksi Anda.',
+      nonce: Date.now(),
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleRequireAuthForCheckout = () => {
+    const notice =
+      'Silakan Login atau Daftar akun terlebih dahulu untuk melanjutkan checkout';
+    setPendingCheckout(true);
+    setCartOpen(false);
+    setActivePage('account');
+    setAuthPromptRequest({
+      mode: 'login',
+      notice,
+      nonce: Date.now(),
+    });
+    setToastMessage(notice);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleLogin = (payload: {
+    email: string;
+    password: string;
+  }): string | null => {
+    const matched = users.find(
+      (u) =>
+        u.email.toLowerCase() === payload.email.toLowerCase() &&
+        u.password === payload.password
+    );
+    if (!matched) {
+      return 'Email atau password tidak sesuai. Gunakan akun demo pembeli@rewear.id / 123456 atau daftar baru.';
+    }
+    setCurrentUserId(matched.id);
+    setActiveRole(matched.role);
+    if (pendingCheckout) {
+      setPendingCheckout(false);
+      setAuthPromptRequest(null);
+      setCartOpen(true);
+      setToastMessage(
+        `Selamat datang kembali, ${matched.fullName}! Keranjang belanja dibuka kembali untuk melanjutkan checkout.`
+      );
+    } else {
+      setToastMessage(`Selamat datang kembali, ${matched.fullName}!`);
+    }
+    return null;
+  };
+
+  const handleSignup = (payload: {
+    fullName: string;
+    email: string;
+    whatsapp: string;
+    password: string;
+    role: UserRole;
+  }): string | null => {
+    const exists = users.some(
+      (u) => u.email.toLowerCase() === payload.email.toLowerCase()
+    );
+    if (exists) {
+      return 'Email sudah terdaftar. Silakan masuk melalui tab Login.';
+    }
+    const newUser: AuthUser = {
+      id: `usr-${Date.now()}`,
+      fullName: payload.fullName,
+      email: payload.email,
+      whatsapp: payload.whatsapp,
+      password: payload.password,
+      role: payload.role,
+      createdAt: formatNowLabel(),
+    };
+    setUsers((prev) => [newUser, ...prev]);
+    setCurrentUserId(newUser.id);
+    setActiveRole(newUser.role);
+    if (pendingCheckout) {
+      setPendingCheckout(false);
+      setAuthPromptRequest(null);
+      setCartOpen(true);
+      setToastMessage(
+        `Akun ${newUser.fullName} berhasil dibuat! Keranjang belanja dibuka kembali untuk melanjutkan checkout.`
+      );
+    } else {
+      setToastMessage(`Akun ${newUser.fullName} berhasil dibuat!`);
+    }
+    return null;
+  };
+
+  const handleLogout = () => {
+    setCurrentUserId(null);
+    setPendingCheckout(false);
+    setAuthPromptRequest(null);
+    setToastMessage('Kamu telah keluar dari akun.');
+  };
+
+  const handleToggleWishlist = (productId: string) => {
+    if (!currentUser) {
+      setToastMessage(
+        'Silakan login di My Account untuk menyimpan item ke wishlist Anda.'
+      );
+      return;
+    }
+    const product = products.find((p) => p.id === productId);
+    const userId = currentUser.id;
+    setWishlistsByUser((prev) => {
+      const currentList = prev[userId] || [];
+      const exists = currentList.includes(productId);
+      const nextList = exists
+        ? currentList.filter((id) => id !== productId)
+        : [productId, ...currentList];
+      if (product) {
+        setToastMessage(
+          exists
+            ? `${product.name} dihapus dari wishlist.`
+            : `${product.name} disimpan ke wishlist.`
+        );
+      }
+      return {
+        ...prev,
+        [userId]: nextList,
+      };
+    });
+  };
+
   const handleSelectProduct = (productId: string) => {
     setSelectedProductId(productId);
     setActivePage('detail');
@@ -223,16 +434,32 @@ export default function App() {
     customerName: string;
     whatsapp: string;
     shippingAddress: string;
+    shippingArea: ShippingArea;
+    courier: ShippingCourier;
+    shippingCost: number;
     promoCode: string;
   }) => {
     if (cartItems.length === 0) return;
+    if (!currentUser) {
+      handleRequireAuthForCheckout();
+      return;
+    }
 
-    const totals = calculateCartTotals(cartItems, payload.promoCode);
+    const totals = calculateCartTotals(
+      cartItems,
+      payload.promoCode,
+      payload.shippingCost
+    );
     const newOrder: Order = {
       id: `ORD-RW-${String(202600 + orders.length + 1)}`,
+      userId: currentUser.id,
+      customerEmail: currentUser.email,
       customerName: payload.customerName,
       whatsapp: payload.whatsapp,
       shippingAddress: payload.shippingAddress,
+      shippingArea: payload.shippingArea,
+      courier: payload.courier,
+      shippingCost: totals.shippingCost,
       items: cartItems.map((item) => ({
         productId: item.id,
         productName: item.name,
@@ -247,7 +474,7 @@ export default function App() {
       discountAmount: totals.discountAmount,
       promoCodeApplied: totals.appliedCode,
       total: totals.total,
-      status: 'Diproses',
+      status: 'Menunggu Konfirmasi',
       createdAt: formatNowLabel(),
     };
 
@@ -259,8 +486,10 @@ export default function App() {
     );
     setOrders((prev) => [newOrder, ...prev]);
     setCartIds([]);
+    setCheckoutDraft(INITIAL_CHECKOUT_DRAFT);
+    setPendingCheckout(false);
     setCartOpen(false);
-    setActivePage('orders');
+    setActivePage('account');
     setToastMessage(`Pesanan ${newOrder.id} berhasil dibuat!`);
   };
 
@@ -325,6 +554,8 @@ export default function App() {
     const newSubmission: SellSubmission = {
       ...payload,
       id: `SELL-RW-${101 + sellSubmissions.length}`,
+      userId: currentUser?.id,
+      sellerEmail: currentUser?.email,
       estimatedCashback,
       status: 'Menunggu Kurasi',
       submittedAt: formatNowLabel(),
@@ -366,6 +597,110 @@ export default function App() {
     setToastMessage(`Status pesanan ${orderId} diubah ke ${nextStatus}.`);
   };
 
+  const handleCancelOrder = (orderId: string) => {
+    const targetOrder = orders.find((o) => o.id === orderId);
+    if (!targetOrder || targetOrder.status !== 'Menunggu Konfirmasi') return;
+
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.id === orderId
+          ? { ...o, status: 'Dibatalkan', cancelledAt: formatNowLabel() }
+          : o
+      )
+    );
+    setProducts((prev) => restoreProductsStockForOrder(prev, targetOrder));
+    setToastMessage(
+      `Pesanan ${orderId} dibatalkan dan stok produk dikembalikan ke Ready.`
+    );
+  };
+
+  const handleRequestReturn = (
+    orderId: string,
+    payload: {
+      reason: ReturnReason;
+      notes: string;
+      photoFileName?: string;
+      photoPreviewUrl?: string;
+    }
+  ) => {
+    const targetOrder = orders.find((o) => o.id === orderId);
+    if (!targetOrder || targetOrder.status !== 'Selesai') return;
+
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              status: 'Pengajuan Retur',
+              returnRequest: {
+                reason: payload.reason,
+                notes: payload.notes,
+                photoFileName: payload.photoFileName,
+                photoPreviewUrl: payload.photoPreviewUrl,
+                submittedAt: formatNowLabel(),
+              },
+            }
+          : o
+      )
+    );
+    setToastMessage(
+      `Pengajuan retur pesanan ${orderId} dikirim untuk ditinjau Admin.`
+    );
+  };
+
+  const handleApproveReturn = (orderId: string) => {
+    const targetOrder = orders.find((o) => o.id === orderId);
+    if (!targetOrder || targetOrder.status !== 'Pengajuan Retur') return;
+
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              status: 'Diretur (Dana Dikembalikan)',
+              returnRequest: o.returnRequest
+                ? {
+                    ...o.returnRequest,
+                    decisionNote:
+                      'Retur disetujui Admin Tim ReWear — dana dikembalikan & stok produk kembali Ready.',
+                  }
+                : undefined,
+            }
+          : o
+      )
+    );
+    setProducts((prev) => restoreProductsStockForOrder(prev, targetOrder));
+    setToastMessage(
+      `Retur ${orderId} disetujui. Dana dikembalikan dan stok produk kembali Ready.`
+    );
+  };
+
+  const handleRejectReturn = (orderId: string) => {
+    const targetOrder = orders.find((o) => o.id === orderId);
+    if (!targetOrder || targetOrder.status !== 'Pengajuan Retur') return;
+
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              status: 'Selesai',
+              returnRequest: o.returnRequest
+                ? {
+                    ...o.returnRequest,
+                    decisionNote:
+                      'Pengajuan retur ditolak oleh Admin Tim ReWear setelah peninjauan kurasi.',
+                  }
+                : undefined,
+            }
+          : o
+      )
+    );
+    setToastMessage(
+      `Retur ${orderId} ditolak. Status pesanan dikembalikan ke Selesai.`
+    );
+  };
+
   const handleAdvanceSellStatus = (
     submissionId: string,
     nextStatus: SellSubmissionStatus
@@ -389,6 +724,8 @@ export default function App() {
         onGoAbout={handleGoAbout}
         onGoOrders={handleGoOrders}
         onGoAdmin={handleGoAdmin}
+        onGoAccount={handleGoAccount}
+        currentUser={currentUser}
         activeRole={activeRole}
         onRoleChange={handleRoleChange}
         cartCount={cartItems.length}
@@ -406,6 +743,8 @@ export default function App() {
             onSelectProduct={handleSelectProduct}
             onAddToCart={handleAddToCart}
             cartIds={cartIds}
+            wishlistIds={wishlistIds}
+            onToggleWishlist={handleToggleWishlist}
             onGoToSell={handleGoSell}
             promoDismissed={promoDismissed}
             onDismissPromo={() => setPromoDismissed(true)}
@@ -416,7 +755,9 @@ export default function App() {
           <ProductDetailView
             product={selectedProduct}
             isInCart={cartIds.includes(selectedProduct.id)}
+            isWishlisted={wishlistIds.includes(selectedProduct.id)}
             onAddToCart={handleAddToCart}
+            onToggleWishlist={handleToggleWishlist}
             onBack={handleGoAllProducts}
             onOpenCart={() => setCartOpen(true)}
           />
@@ -439,16 +780,45 @@ export default function App() {
 
         {activePage === 'sell' && (
           <SellToReWearView
-            submissions={sellSubmissions}
+            submissions={accountSellSubmissions}
+            totalSubmissionCount={sellSubmissions.length}
+            isLoggedIn={Boolean(currentUser)}
+            onGoLogin={handleOpenLoginPage}
             onSubmitSell={handleSubmitSell}
           />
         )}
 
         {activePage === 'orders' && (
           <OrderHistoryView
-            orders={orders}
+            orders={accountOrders}
+            isLoggedIn={Boolean(currentUser)}
+            onGoLogin={handleOpenLoginPage}
             onSubmitReview={handleSubmitReview}
             onGoToCatalog={handleGoAllProducts}
+          />
+        )}
+
+        {activePage === 'account' && (
+          <MyAccountView
+            currentUser={currentUser}
+            orders={accountOrders}
+            wishlistProducts={wishlistProducts}
+            sellSubmissions={accountSellSubmissions}
+            cartIds={cartIds}
+            authPromptRequest={authPromptRequest}
+            onLogin={handleLogin}
+            onSignup={handleSignup}
+            onLogout={handleLogout}
+            onSubmitReview={handleSubmitReview}
+            onSelectProduct={handleSelectProduct}
+            onAddToCart={handleAddToCart}
+            onToggleWishlist={handleToggleWishlist}
+            onGoToCatalog={handleGoAllProducts}
+            onGoToSell={handleGoSell}
+            onGoToAdmin={handleGoAdmin}
+            onOpenCart={() => setCartOpen(true)}
+            onCancelOrder={handleCancelOrder}
+            onRequestReturn={handleRequestReturn}
           />
         )}
 
@@ -460,6 +830,8 @@ export default function App() {
             onAddProduct={handleAddProduct}
             onToggleProductStock={handleToggleProductStock}
             onAdvanceOrderStatus={handleAdvanceOrderStatus}
+            onApproveReturn={handleApproveReturn}
+            onRejectReturn={handleRejectReturn}
             onAdvanceSellStatus={handleAdvanceSellStatus}
           />
         )}
@@ -497,6 +869,13 @@ export default function App() {
             </button>
             <button
               type="button"
+              onClick={handleGoAccount}
+              className="hover:text-[#1C241E] transition-colors cursor-pointer"
+            >
+              My Account
+            </button>
+            <button
+              type="button"
               onClick={handleGoAdmin}
               className="hover:text-[#1C241E] transition-colors cursor-pointer"
             >
@@ -510,6 +889,10 @@ export default function App() {
         isOpen={cartOpen}
         onClose={() => setCartOpen(false)}
         cartItems={cartItems}
+        currentUser={currentUser}
+        checkoutDraft={checkoutDraft}
+        onDraftChange={setCheckoutDraft}
+        onRequireAuthForCheckout={handleRequireAuthForCheckout}
         onRemoveItem={handleRemoveFromCart}
         onCheckout={handleCheckout}
       />

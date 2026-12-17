@@ -1,6 +1,7 @@
 import {
   ArrowLeft,
   CheckCircle2,
+  Heart,
   Ruler,
   ShieldCheck,
   ShoppingBag,
@@ -13,7 +14,9 @@ import { StudioGarmentVisual } from './StudioGarmentVisual';
 interface ProductDetailViewProps {
   product: Product;
   isInCart: boolean;
+  isWishlisted: boolean;
   onAddToCart: (product: Product) => void;
+  onToggleWishlist: (productId: string) => void;
   onBack: () => void;
   onOpenCart: () => void;
 }
@@ -21,7 +24,9 @@ interface ProductDetailViewProps {
 export function ProductDetailView({
   product,
   isInCart,
+  isWishlisted,
   onAddToCart,
+  onToggleWishlist,
   onBack,
   onOpenCart,
 }: ProductDetailViewProps) {
@@ -166,6 +171,27 @@ export function ProductDetailView({
                 Lihat Keranjang
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={() => onToggleWishlist(product.id)}
+              aria-pressed={isWishlisted}
+              aria-label={
+                isWishlisted
+                  ? `Hapus ${product.name} dari wishlist`
+                  : `Simpan ${product.name} ke wishlist`
+              }
+              className={`h-12 px-4 rounded-lg border inline-flex items-center justify-center gap-2 text-sm font-semibold transition-colors cursor-pointer ${
+                isWishlisted
+                  ? 'border-[#334B3B] bg-[#EAF0EB] text-[#334B3B]'
+                  : 'border-[#D8D3C8] bg-white text-[#1C241E] hover:border-[#1C241E]'
+              }`}
+            >
+              <Heart
+                className={`h-4 w-4 ${isWishlisted ? 'fill-current' : ''}`}
+              />
+              <span>{isWishlisted ? 'Disimpan' : 'Wishlist'}</span>
+            </button>
           </div>
         </div>
       </div>

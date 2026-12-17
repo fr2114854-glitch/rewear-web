@@ -6,6 +6,8 @@ import { StudioGarmentVisual } from './StudioGarmentVisual';
 
 interface OrderHistoryViewProps {
   orders: Order[];
+  isLoggedIn?: boolean;
+  onGoLogin?: () => void;
   onSubmitReview: (payload: {
     orderId: string;
     productId: string;
@@ -18,6 +20,8 @@ interface OrderHistoryViewProps {
 
 export function OrderHistoryView({
   orders,
+  isLoggedIn = true,
+  onGoLogin,
   onSubmitReview,
   onGoToCatalog,
 }: OrderHistoryViewProps) {
@@ -78,19 +82,30 @@ export function OrderHistoryView({
         <div className="bg-white border border-[#E4E0D8] rounded-xl p-10 text-center space-y-3">
           <Package className="h-8 w-8 mx-auto text-[#666F67]" />
           <p className="font-display text-lg font-semibold text-[#1C241E]">
-            Belum ada riwayat pesanan
+            {!isLoggedIn ? 'No Orders Found' : 'Belum ada riwayat pesanan'}
           </p>
           <p className="text-sm text-[#5A625B] max-w-md mx-auto">
-            Yuk pilih pakaian preloved favoritmu di katalog dan gunakan kode
-            REWEAR15 untuk diskon 15%.
+            {!isLoggedIn
+              ? 'Silakan login untuk melihat riwayat pesanan Anda.'
+              : 'Yuk pilih pakaian preloved favoritmu di katalog dan gunakan kode REWEAR15 untuk diskon 15%.'}
           </p>
-          <button
-            type="button"
-            onClick={onGoToCatalog}
-            className="mt-2 inline-flex items-center px-4 py-2 rounded-lg bg-[#334B3B] text-white text-xs font-semibold hover:bg-[#273B2E] transition-colors cursor-pointer"
-          >
-            Lihat Katalog
-          </button>
+          {!isLoggedIn && onGoLogin ? (
+            <button
+              type="button"
+              onClick={onGoLogin}
+              className="mt-2 inline-flex items-center px-4 py-2 rounded-lg bg-[#334B3B] text-white text-xs font-semibold hover:bg-[#273B2E] transition-colors cursor-pointer"
+            >
+              Login ke Akun
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onGoToCatalog}
+              className="mt-2 inline-flex items-center px-4 py-2 rounded-lg bg-[#334B3B] text-white text-xs font-semibold hover:bg-[#273B2E] transition-colors cursor-pointer"
+            >
+              Lihat Katalog
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-6" data-testid="orders-list">
@@ -114,6 +129,13 @@ export function OrderHistoryView({
                     <p className="text-xs text-[#5A625B] mt-0.5">
                       Alamat: {order.shippingAddress}
                     </p>
+                    {(order.shippingArea || order.courier) && (
+                      <p className="text-xs text-[#4A6B53] mt-0.5">
+                        Pengiriman: {order.shippingArea || 'Surabaya & Sidoarjo'} ·{' '}
+                        {order.courier || 'Ambil di Tempat / COD'} (Ongkir{' '}
+                        {formatRupiah(order.shippingCost ?? 0)})
+                      </p>
+                    )}
                   </div>
 
                   <div className="text-right space-y-1">
@@ -138,30 +160,45 @@ export function OrderHistoryView({
                   </div>
                 </div>
 
-                {/* 4-Step Delivery Progress */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {ORDER_STATUS_FLOW.map((step, idx) => {
-                    const reached = idx <= activeIdx;
-                    return (
-                      <div key={step} className="space-y-1.5">
-                        <div
-                          className={`h-1.5 rounded-full ${
-                            reached ? 'bg-[#334B3B]' : 'bg-[#E4E0D8]'
-                          }`}
-                        />
-                        <p
-                          className={`text-xs ${
-                            reached
-                              ? 'font-semibold text-[#1C241E]'
-                              : 'text-[#848C85]'
-                          }`}
-                        >
-                          {step}
-                        </p>
-                      </div>
-                    );
-                  })}
-                </div>
+                {/* Delivery Progress or Cancel/Return Notice */}
+                {order.status === 'Dibatalkan' ? (
+                  <p className="text-xs text-[#8E2E1D] bg-[#FBF0EE] border border-[#DFB9B2] rounded-lg px-3.5 py-2.5">
+                    Pesanan ini telah dibatalkan dan stok produk telah
+                    dikembalikan ke katalog.
+                  </p>
+                ) : order.status === 'Pengajuan Retur' ||
+                  order.status === 'Diretur (Dana Dikembalikan)' ? (
+                  <p className="text-xs text-[#7D470A] bg-[#FEF5E6] border border-[#E8C98E] rounded-lg px-3.5 py-2.5">
+                    Status Retur: {order.status}
+                    {order.returnRequest
+                      ? ` · Alasan: ${order.returnRequest.reason}`
+                      : ''}
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                    {ORDER_STATUS_FLOW.map((step, idx) => {
+                      const reached = idx <= activeIdx;
+                      return (
+                        <div key={step} className="space-y-1.5">
+                          <div
+                            className={`h-1.5 rounded-full ${
+                              reached ? 'bg-[#334B3B]' : 'bg-[#E4E0D8]'
+                            }`}
+                          />
+                          <p
+                            className={`text-xs ${
+                              reached
+                                ? 'font-semibold text-[#1C241E]'
+                                : 'text-[#848C85]'
+                            }`}
+                          >
+                            {step}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {/* Order Items + Review Form when Selesai */}
                 <div className="space-y-3 pt-2">

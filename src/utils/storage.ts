@@ -1,9 +1,16 @@
 import {
+  DEMO_USERS,
   SEED_ORDERS,
   SEED_PRODUCTS,
   SEED_SELL_SUBMISSIONS,
 } from '../data/seedData';
-import type { Order, Product, SellSubmission, UserRole } from '../types';
+import type {
+  AuthUser,
+  Order,
+  Product,
+  SellSubmission,
+  UserRole,
+} from '../types';
 
 const STORAGE_KEYS = {
   products: 'rewear_products_v1',
@@ -12,6 +19,10 @@ const STORAGE_KEYS = {
   sellSubmissions: 'rewear_sell_submissions_v1',
   role: 'rewear_active_role_v1',
   promoDismissed: 'rewear_promo_dismissed_v1',
+  users: 'rewear_users_v1',
+  currentUserId: 'rewear_current_user_id_v1',
+  wishlistIds: 'rewear_wishlist_ids_v1',
+  wishlistsByUser: 'rewear_wishlists_by_user_v1',
 };
 
 function safeReadJson<T>(key: string, fallback: T): T {
@@ -67,6 +78,50 @@ export function loadCartIds(): string[] {
 
 export function saveCartIds(ids: string[]): void {
   safeWriteJson(STORAGE_KEYS.cartIds, ids);
+}
+
+export function loadWishlistIds(): string[] {
+  return safeReadJson<string[]>(STORAGE_KEYS.wishlistIds, []);
+}
+
+export function saveWishlistIds(ids: string[]): void {
+  safeWriteJson(STORAGE_KEYS.wishlistIds, ids);
+}
+
+export function loadWishlistsByUser(): Record<string, string[]> {
+  return safeReadJson<Record<string, string[]>>(
+    STORAGE_KEYS.wishlistsByUser,
+    {}
+  );
+}
+
+export function saveWishlistsByUser(
+  wishlists: Record<string, string[]>
+): void {
+  safeWriteJson(STORAGE_KEYS.wishlistsByUser, wishlists);
+}
+
+export function loadUsers(): AuthUser[] {
+  const stored = safeReadJson<AuthUser[]>(STORAGE_KEYS.users, DEMO_USERS);
+  const hasDemo = stored.some(
+    (u) => u.email.toLowerCase() === 'pembeli@rewear.id'
+  );
+  if (!hasDemo) {
+    return [...DEMO_USERS, ...stored];
+  }
+  return stored;
+}
+
+export function saveUsers(users: AuthUser[]): void {
+  safeWriteJson(STORAGE_KEYS.users, users);
+}
+
+export function loadCurrentUserId(): string | null {
+  return safeReadJson<string | null>(STORAGE_KEYS.currentUserId, null);
+}
+
+export function saveCurrentUserId(userId: string | null): void {
+  safeWriteJson(STORAGE_KEYS.currentUserId, userId);
 }
 
 export function loadOrders(): Order[] {

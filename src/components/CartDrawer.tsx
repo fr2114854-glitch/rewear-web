@@ -1,22 +1,47 @@
-import { ShoppingBag, Tag, Trash2, X } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
-import type { Product } from '../types';
+import { Lock, ShoppingBag, Tag, Trash2, Truck, X } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import type {
+  AuthUser,
+  Product,
+  ShippingArea,
+  ShippingCourier,
+} from '../types';
 import {
   PROMO_CODE_REWEAR15,
+  SHIPPING_AREAS,
+  SHIPPING_COURIERS,
   calculateCartTotals,
+  calculateShippingCost,
   formatRupiah,
+  isCourierAvailableForArea,
 } from '../utils/storeLogic';
 import { StudioGarmentVisual } from './StudioGarmentVisual';
+
+export interface CheckoutDraft {
+  promoCode: string;
+  customerName: string;
+  whatsapp: string;
+  shippingAddress: string;
+  shippingArea: ShippingArea;
+  courier: ShippingCourier;
+}
 
 interface CartDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   cartItems: Product[];
+  currentUser: AuthUser | null;
+  checkoutDraft: CheckoutDraft;
+  onDraftChange: (next: CheckoutDraft) => void;
+  onRequireAuthForCheckout: () => void;
   onRemoveItem: (productId: string) => void;
   onCheckout: (payload: {
     customerName: string;
     whatsapp: string;
     shippingAddress: string;
+    shippingArea: ShippingArea;
+    courier: ShippingCourier;
+    shippingCost: number;
     promoCode: string;
   }) => void;
 }
@@ -25,18 +50,77 @@ export function CartDrawer({
   isOpen,
   onClose,
   cartItems,
+  currentUser,
+  checkoutDraft,
+  onDraftChange,
+  onRequireAuthForCheckout,
   onRemoveItem,
   onCheckout,
 }: CartDrawerProps) {
-  const [promoCode, setPromoCode] = useState('');
-  const [customerName, setCustomerName] = useState('');
-  const [whatsapp, setWhatsapp] = useState('');
-  const [shippingAddress, setShippingAddress] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+
+  const {
+    promoCode,
+    customerName,
+    whatsapp,
+    shippingAddress,
+    shippingArea,
+    courier,
+  } = checkoutDraft;
+
+  const prefilledForUserRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen || !currentUser) {
+      prefilledForUserRef.current = null;
+      return;
+    }
+    if (prefilledForUserRef.current !== currentUser.id) {
+      prefilledForUserRef.current = currentUser.id;
+      if (!customerName.trim() || !whatsapp.trim()) {
+        onDraftChange({
+          ...checkoutDraft,
+          customerName: customerName.trim()
+            ? customerName
+            : currentUser.fullName,
+          whatsapp: whatsapp.trim() ? whatsapp : currentUser.whatsapp,
+        });
+      }
+    }
+  }, [
+    isOpen,
+    currentUser,
+    customerName,
+    whatsapp,
+    checkoutDraft,
+    onDraftChange,
+  ]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setErrorMsg('');
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
-  const totals = calculateCartTotals(cartItems, promoCode);
+  const shippingCost = calculateShippingCost(shippingArea, courier);
+  const totals = calculateCartTotals(cartItems, promoCode, shippingCost);
+
+  const updateDraft = (patch: Partial<CheckoutDraft>) => {
+    onDraftChange({ ...checkoutDraft, ...patch });
+  };
+
+  const handleAreaChange = (nextArea: ShippingArea) => {
+    const nextCourier = isCourierAvailableForArea(nextArea, courier)
+      ? courier
+      : 'J&T Reguler';
+    onDraftChange({
+      ...checkoutDraft,
+      shippingArea: nextArea,
+      courier: nextCourier,
+    });
+  };
 
   const handleCheckoutSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -46,6 +130,12 @@ export function CartDrawer({
       setErrorMsg('Keranjang masih kosong.');
       return;
     }
+
+    if (!currentUser) {
+      onRequireAuthForCheckout();
+      return;
+    }
+
     if (!customerName.trim()) {
       setErrorMsg('Nama penerima wajib diisi.');
       return;
@@ -63,13 +153,11 @@ export function CartDrawer({
       customerName: customerName.trim(),
       whatsapp: whatsapp.trim(),
       shippingAddress: shippingAddress.trim(),
+      shippingArea,
+      courier,
+      shippingCost,
       promoCode: totals.appliedCode || '',
     });
-
-    setPromoCode('');
-    setCustomerName('');
-    setWhatsapp('');
-    setShippingAddress('');
   };
 
   return (
@@ -159,7 +247,9 @@ export function CartDrawer({
                   </label>
                   <button
                     type="button"
-                    onClick={() => setPromoCode(PROMO_CODE_REWEAR15)}
+                    onClick={() =>
+                      updateDraft({ promoCode: PROMO_CODE_REWEAR15 })
+                    }
                     className="text-[11px] font-mono font-semibold text-[#334B3B] underline underline-offset-2 cursor-pointer"
                   >
                     Pakai {PROMO_CODE_REWEAR15} (15%)
@@ -169,7 +259,7 @@ export function CartDrawer({
                   id="cart-promo-input"
                   type="text"
                   value={promoCode}
-                  onChange={(e) => setPromoCode(e.target.value)}
+                  onChange={(e) => updateDraft({ promoCode: e.target.value })}
                   placeholder="Masukkan kode REWEAR15"
                   className="w-full h-9 px-3 rounded-lg border border-[#D8D3C8] bg-white text-xs font-mono uppercase text-[#1C241E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4A6B53]"
                 />
@@ -188,6 +278,77 @@ export function CartDrawer({
                 )}
               </div>
 
+              {/* Ongkir / Shipping Area & Courier Selector */}
+              <div className="bg-white border border-[#E4E0D8] rounded-xl p-4 space-y-3">
+                <p className="text-xs font-semibold text-[#1C241E] flex items-center gap-1.5">
+                  <Truck className="h-3.5 w-3.5 text-[#4A6B53]" />
+                  <span>Pengiriman & Ongkos Kirim</span>
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label
+                      htmlFor="checkout-area"
+                      className="block text-[11px] font-medium text-[#5A625B] mb-1"
+                    >
+                      Area Tujuan
+                    </label>
+                    <select
+                      id="checkout-area"
+                      value={shippingArea}
+                      onChange={(e) =>
+                        handleAreaChange(e.target.value as ShippingArea)
+                      }
+                      className="w-full h-9 px-2.5 rounded-lg border border-[#D8D3C8] bg-[#FAF9F6] text-xs text-[#1C241E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4A6B53]"
+                    >
+                      {SHIPPING_AREAS.map((area) => (
+                        <option key={area} value={area}>
+                          {area}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="checkout-courier"
+                      className="block text-[11px] font-medium text-[#5A625B] mb-1"
+                    >
+                      Kurir Pengiriman
+                    </label>
+                    <select
+                      id="checkout-courier"
+                      value={courier}
+                      onChange={(e) =>
+                        updateDraft({
+                          courier: e.target.value as ShippingCourier,
+                        })
+                      }
+                      className="w-full h-9 px-2.5 rounded-lg border border-[#D8D3C8] bg-[#FAF9F6] text-xs text-[#1C241E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4A6B53]"
+                    >
+                      {SHIPPING_COURIERS.map((opt) => {
+                        const available = isCourierAvailableForArea(
+                          shippingArea,
+                          opt
+                        );
+                        const rate = calculateShippingCost(shippingArea, opt);
+                        return (
+                          <option
+                            key={opt}
+                            value={opt}
+                            disabled={!available}
+                          >
+                            {available
+                              ? `${opt} (${formatRupiah(rate)})`
+                              : `${opt} (Khusus Sby & Sda)`}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+                </div>
+              </div>
+
               {/* Totals */}
               <div className="space-y-1.5 border-t border-[#E4E0D8] pt-3 text-sm">
                 <div className="flex justify-between text-[#5A625B]">
@@ -204,6 +365,12 @@ export function CartDrawer({
                     </span>
                   </div>
                 )}
+                <div className="flex justify-between text-[#5A625B]">
+                  <span>Ongkos Kirim ({courier})</span>
+                  <span className="font-mono tabular-nums">
+                    {formatRupiah(totals.shippingCost)}
+                  </span>
+                </div>
                 <div className="flex justify-between font-bold text-base text-[#1C241E] pt-1.5 border-t border-[#EFECE6]">
                   <span>Total Bayar</span>
                   <span className="font-mono tabular-nums">
@@ -243,7 +410,9 @@ export function CartDrawer({
                     id="checkout-name"
                     type="text"
                     value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
+                    onChange={(e) =>
+                      updateDraft({ customerName: e.target.value })
+                    }
                     placeholder="Nama penerima paket"
                     className="w-full h-9 px-3 rounded-lg border border-[#D8D3C8] bg-white text-xs text-[#1C241E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4A6B53]"
                   />
@@ -260,7 +429,7 @@ export function CartDrawer({
                     id="checkout-wa"
                     type="tel"
                     value={whatsapp}
-                    onChange={(e) => setWhatsapp(e.target.value)}
+                    onChange={(e) => updateDraft({ whatsapp: e.target.value })}
                     placeholder="08xxxxxxxxxx"
                     className="w-full h-9 px-3 rounded-lg border border-[#D8D3C8] bg-white text-xs font-mono text-[#1C241E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4A6B53]"
                   />
@@ -277,7 +446,9 @@ export function CartDrawer({
                     id="checkout-address"
                     rows={2}
                     value={shippingAddress}
-                    onChange={(e) => setShippingAddress(e.target.value)}
+                    onChange={(e) =>
+                      updateDraft({ shippingAddress: e.target.value })
+                    }
                     placeholder="Alamat lengkap, kota, dan kode pos"
                     className="w-full p-2.5 rounded-lg border border-[#D8D3C8] bg-white text-xs text-[#1C241E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4A6B53]"
                   />
@@ -289,6 +460,14 @@ export function CartDrawer({
 
         {cartItems.length > 0 && (
           <div className="p-4 sm:p-5 border-t border-[#E4E0D8] bg-white">
+            {!currentUser && (
+              <p className="text-[11px] text-[#5A625B] flex items-center gap-1.5 mb-2.5">
+                <Lock className="h-3.5 w-3.5 text-[#334B3B] shrink-0" />
+                <span>
+                  Wajib login akun sebelum checkout — klik untuk masuk atau daftar.
+                </span>
+              </p>
+            )}
             <button
               type="submit"
               form="checkout-form"

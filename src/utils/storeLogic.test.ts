@@ -3,13 +3,23 @@ import assert from 'node:assert/strict';
 import {
   calculateCartTotals,
   calculateSellCashback,
+  calculateShippingCost,
+  canCancelOrder,
+  canRequestReturn,
+  filterOrdersByStatus,
   filterProducts,
   formatRupiah,
   getAverageRating,
   getNextOrderStatus,
   getNextSellStatus,
+  getOrdersForAccount,
+  getSellSubmissionsForAccount,
+  getWishlistIdsForAccount,
+  isCourierAvailableForArea,
+  isOrderConfirmedNotCancellable,
+  restoreProductsStockForOrder,
 } from './storeLogic';
-import type { Product } from '../types';
+import type { AuthUser, Order, Product, SellSubmission } from '../types';
 
 const sampleProducts: Product[] = [
   {
@@ -111,22 +121,199 @@ test('filterProducts filters by search, category, availability, size, condition,
   assert.equal(byWeeklyDrop[0].id, 'p1');
 });
 
-test('calculateCartTotals computes subtotal and REWEAR15 15% discount accurately', () => {
+test('calculateCartTotals computes subtotal, REWEAR15 discount, and shippingCost accurately', () => {
   const noPromo = calculateCartTotals([sampleProducts[0], sampleProducts[1]], '');
   assert.equal(noPromo.subtotal, 113000);
   assert.equal(noPromo.discountAmount, 0);
+  assert.equal(noPromo.shippingCost, 0);
   assert.equal(noPromo.total, 113000);
   assert.equal(noPromo.isPromoValid, false);
 
-  const withPromo = calculateCartTotals(
+  const withPromoAndOngkir = calculateCartTotals(
     [sampleProducts[0], sampleProducts[1]],
-    ' rewear15 '
+    ' rewear15 ',
+    14000
   );
-  assert.equal(withPromo.subtotal, 113000);
-  assert.equal(withPromo.discountAmount, 16950);
-  assert.equal(withPromo.total, 96050);
-  assert.equal(withPromo.isPromoValid, true);
-  assert.equal(withPromo.appliedCode, 'REWEAR15');
+  assert.equal(withPromoAndOngkir.subtotal, 113000);
+  assert.equal(withPromoAndOngkir.discountAmount, 16950);
+  assert.equal(withPromoAndOngkir.shippingCost, 14000);
+  assert.equal(withPromoAndOngkir.total, 110050);
+  assert.equal(withPromoAndOngkir.isPromoValid, true);
+  assert.equal(withPromoAndOngkir.appliedCode, 'REWEAR15');
+});
+
+test('shipping cost calculation handles area and courier rules', () => {
+  assert.equal(
+    isCourierAvailableForArea('Surabaya & Sidoarjo', 'Ambil di Tempat / COD'),
+    true
+  );
+  assert.equal(
+    isCourierAvailableForArea('Pulau Jawa', 'Ambil di Tempat / COD'),
+    false
+  );
+  assert.equal(
+    calculateShippingCost('Surabaya & Sidoarjo', 'Ambil di Tempat / COD'),
+    0
+  );
+  assert.equal(calculateShippingCost('Jawa Timur', 'JNE REG'), 14000);
+  assert.equal(calculateShippingCost('Luar Jawa', 'SiCepat BEST'), 40000);
+});
+
+test('filterOrdersByStatus filters orders cleanly', () => {
+  const orders: Order[] = [
+    {
+      id: '1',
+      customerName: 'A',
+      whatsapp: '0812',
+      shippingAddress: 'Sby',
+      items: [],
+      subtotal: 60000,
+      discountAmount: 0,
+      total: 60000,
+      status: 'Diproses',
+      createdAt: '2026-12-10',
+    },
+    {
+      id: '2',
+      customerName: 'B',
+      whatsapp: '0813',
+      shippingAddress: 'Sda',
+      items: [],
+      subtotal: 70000,
+      discountAmount: 0,
+      total: 70000,
+      status: 'Selesai',
+      createdAt: '2026-12-11',
+    },
+  ];
+  assert.equal(filterOrdersByStatus(orders, 'Semua').length, 2);
+  assert.equal(filterOrdersByStatus(orders, 'Selesai').length, 1);
+  assert.equal(filterOrdersByStatus(orders, 'Dikirim Ekspedisi').length, 0);
+});
+
+test('getOrdersForAccount hides all orders for guests and isolates new users while preserving demo seed orders', () => {
+  const demoUser: AuthUser = {
+    id: 'usr-demo-1',
+    fullName: 'Nadia Kusuma',
+    email: 'pembeli@rewear.id',
+    whatsapp: '0812',
+    password: '123456',
+    role: 'Pembeli',
+    createdAt: '2026-12-01',
+  };
+  const newUser: AuthUser = {
+    id: 'usr-new-2',
+    fullName: 'Budi Santoso',
+    email: 'budi@example.com',
+    whatsapp: '0855',
+    password: '123456',
+    role: 'Pembeli',
+    createdAt: '2026-12-17',
+  };
+  const brandNewUser: AuthUser = {
+    id: 'usr-new-3',
+    fullName: 'Siti Aminah',
+    email: 'siti@example.com',
+    whatsapp: '0877',
+    password: '123456',
+    role: 'Pembeli',
+    createdAt: '2026-12-17',
+  };
+  const orders: Order[] = [
+    {
+      id: 'seed-1',
+      customerName: 'Aulia',
+      whatsapp: '0812',
+      shippingAddress: 'Sby',
+      items: [],
+      subtotal: 60000,
+      discountAmount: 0,
+      total: 60000,
+      status: 'Selesai',
+      createdAt: '2026-12-07',
+    },
+    {
+      id: 'ord-new-1',
+      userId: 'usr-new-2',
+      customerEmail: 'budi@example.com',
+      customerName: 'Budi Santoso',
+      whatsapp: '0855',
+      shippingAddress: 'Malang',
+      items: [],
+      subtotal: 70000,
+      discountAmount: 0,
+      total: 70000,
+      status: 'Diproses',
+      createdAt: '2026-12-17',
+    },
+  ];
+  assert.equal(getOrdersForAccount(orders, null).length, 0);
+  assert.equal(getOrdersForAccount(orders, demoUser).length, 1);
+  assert.equal(getOrdersForAccount(orders, demoUser)[0].id, 'seed-1');
+  assert.equal(getOrdersForAccount(orders, newUser).length, 1);
+  assert.equal(getOrdersForAccount(orders, newUser)[0].id, 'ord-new-1');
+  assert.equal(getOrdersForAccount(orders, brandNewUser).length, 0);
+});
+
+test('getSellSubmissionsForAccount and getWishlistIdsForAccount enforce per-account privacy', () => {
+  const demoUser: AuthUser = {
+    id: 'usr-demo-1',
+    fullName: 'Nadia Kusuma',
+    email: 'pembeli@rewear.id',
+    whatsapp: '0812',
+    password: '123456',
+    role: 'Pembeli',
+    createdAt: '2026-12-01',
+  };
+  const newUser: AuthUser = {
+    id: 'usr-new-2',
+    fullName: 'Budi Santoso',
+    email: 'budi@example.com',
+    whatsapp: '0855',
+    password: '123456',
+    role: 'Pemasok Baju',
+    createdAt: '2026-12-17',
+  };
+  const submissions: SellSubmission[] = [
+    {
+      id: 'SELL-RW-101',
+      sellerName: 'Keisya Putri',
+      whatsapp: '0821',
+      pickupAddress: 'Surabaya',
+      pickupArea: 'Surabaya',
+      clothingType: 'Kemeja',
+      quantity: 3,
+      estimatedCondition: 'Like New 95%',
+      estimatedCashback: 15000,
+      status: 'Disetujui',
+      submittedAt: '2026-12-08',
+    },
+    {
+      id: 'SELL-RW-103',
+      userId: 'usr-new-2',
+      sellerEmail: 'budi@example.com',
+      sellerName: 'Budi Santoso',
+      whatsapp: '0855',
+      pickupAddress: 'Sidoarjo',
+      pickupArea: 'Sidoarjo',
+      clothingType: 'Jaket',
+      quantity: 2,
+      estimatedCondition: 'Very Good 90%',
+      estimatedCashback: 10000,
+      status: 'Menunggu Kurasi',
+      submittedAt: '2026-12-17',
+    },
+  ];
+  assert.equal(getSellSubmissionsForAccount(submissions, null).length, 0);
+  assert.equal(getSellSubmissionsForAccount(submissions, demoUser).length, 1);
+  assert.equal(getSellSubmissionsForAccount(submissions, demoUser)[0].id, 'SELL-RW-101');
+  assert.equal(getSellSubmissionsForAccount(submissions, newUser).length, 1);
+  assert.equal(getSellSubmissionsForAccount(submissions, newUser)[0].id, 'SELL-RW-103');
+
+  const wishlists = { 'usr-new-2': ['rw-01', 'rw-03'] };
+  assert.deepEqual(getWishlistIdsForAccount(wishlists, null), []);
+  assert.deepEqual(getWishlistIdsForAccount(wishlists, demoUser), []);
+  assert.deepEqual(getWishlistIdsForAccount(wishlists, newUser), ['rw-01', 'rw-03']);
 });
 
 test('calculateSellCashback awards Rp5.000/piece for first 30 suppliers', () => {
@@ -135,15 +322,63 @@ test('calculateSellCashback awards Rp5.000/piece for first 30 suppliers', () => 
   assert.equal(calculateSellCashback(0, 5), 0);
 });
 
-test('status transitions follow required ReWear workflows', () => {
+test('status transitions and cancel/return eligibility follow ReWear workflows', () => {
+  assert.equal(getNextOrderStatus('Menunggu Konfirmasi'), 'Diproses');
   assert.equal(getNextOrderStatus('Diproses'), 'Dikemas Rapi');
   assert.equal(getNextOrderStatus('Dikemas Rapi'), 'Dikirim Ekspedisi');
   assert.equal(getNextOrderStatus('Dikirim Ekspedisi'), 'Selesai');
   assert.equal(getNextOrderStatus('Selesai'), null);
+  assert.equal(getNextOrderStatus('Dibatalkan'), null);
+  assert.equal(getNextOrderStatus('Pengajuan Retur'), null);
+  assert.equal(getNextOrderStatus('Diretur (Dana Dikembalikan)'), null);
+
+  assert.equal(canCancelOrder('Menunggu Konfirmasi'), true);
+  assert.equal(canCancelOrder('Diproses'), false);
+  assert.equal(canCancelOrder('Selesai'), false);
+
+  assert.equal(isOrderConfirmedNotCancellable('Diproses'), true);
+  assert.equal(isOrderConfirmedNotCancellable('Dikemas Rapi'), true);
+  assert.equal(isOrderConfirmedNotCancellable('Dikirim Ekspedisi'), true);
+  assert.equal(isOrderConfirmedNotCancellable('Menunggu Konfirmasi'), false);
+  assert.equal(isOrderConfirmedNotCancellable('Selesai'), false);
+
+  assert.equal(canRequestReturn('Selesai'), true);
+  assert.equal(canRequestReturn('Pengajuan Retur'), false);
+  assert.equal(canRequestReturn('Dibatalkan'), false);
 
   assert.equal(getNextSellStatus('Menunggu Kurasi'), 'Disetujui');
   assert.equal(getNextSellStatus('Disetujui'), 'Dibeli Tim');
   assert.equal(getNextSellStatus('Dibeli Tim'), null);
+});
+
+test('restoreProductsStockForOrder returns purchased items back to Ready stock', () => {
+  const soldCatalog: Product[] = sampleProducts.map((p) =>
+    p.id === 'p1' ? { ...p, stockStatus: 'Sold' } : p
+  );
+  const cancelledOrder: Order = {
+    id: 'ord-cancel-1',
+    customerName: 'Budi',
+    whatsapp: '0812',
+    shippingAddress: 'Surabaya',
+    items: [
+      {
+        productId: 'p1',
+        productName: 'Kemeja Linen Sage Oversized',
+        brand: 'Uniqlo',
+        price: 68000,
+        size: 'L',
+        reviewed: false,
+      },
+    ],
+    subtotal: 68000,
+    discountAmount: 0,
+    total: 68000,
+    status: 'Dibatalkan',
+    createdAt: '2026-12-17',
+  };
+  const restored = restoreProductsStockForOrder(soldCatalog, cancelledOrder);
+  assert.equal(restored.find((p) => p.id === 'p1')?.stockStatus, 'Ready');
+  assert.equal(restored.find((p) => p.id === 'p3')?.stockStatus, 'Sold');
 });
 
 test('getAverageRating calculates rounded average rating', () => {

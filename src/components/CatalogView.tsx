@@ -1,6 +1,7 @@
 import {
   ChevronDown,
   ChevronUp,
+  Heart,
   RotateCcw,
   Search,
   SlidersHorizontal,
@@ -29,6 +30,8 @@ interface CatalogViewProps {
   onSelectProduct: (productId: string) => void;
   onAddToCart: (product: Product) => void;
   cartIds: string[];
+  wishlistIds: string[];
+  onToggleWishlist: (productId: string) => void;
   onGoToSell: () => void;
   promoDismissed: boolean;
   onDismissPromo: () => void;
@@ -81,6 +84,8 @@ export function CatalogView({
   onSelectProduct,
   onAddToCart,
   cartIds,
+  wishlistIds,
+  onToggleWishlist,
   onGoToSell,
   promoDismissed,
   onDismissPromo,
@@ -487,6 +492,7 @@ export function CatalogView({
                 {filteredProducts.map((product) => {
                   const isSold = product.stockStatus === 'Sold';
                   const isInCart = cartIds.includes(product.id);
+                  const isWishlisted = wishlistIds.includes(product.id);
 
                   return (
                     <article
@@ -494,32 +500,56 @@ export function CatalogView({
                       className="group flex flex-col justify-between"
                     >
                       <div>
-                        <button
-                          type="button"
-                          onClick={() => onSelectProduct(product.id)}
-                          aria-label={`Lihat detail ${product.name}`}
-                          className="relative aspect-[3/4] w-full overflow-hidden bg-[#F2EFE8] text-left cursor-pointer block"
-                        >
-                          <StudioGarmentVisual
-                            imageUrl={product.imageUrl}
-                            illustrationKey={product.illustrationKey}
-                            alt={`${product.name} merek ${product.brand}`}
-                            className={
-                              isSold
-                                ? 'opacity-70 grayscale-[25%] transition-transform duration-300 group-hover:scale-[1.03]'
-                                : 'transition-transform duration-300 group-hover:scale-[1.04]'
+                        <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#F2EFE8]">
+                          <button
+                            type="button"
+                            onClick={() => onSelectProduct(product.id)}
+                            aria-label={`Lihat detail ${product.name}`}
+                            className="h-full w-full text-left cursor-pointer block"
+                          >
+                            <StudioGarmentVisual
+                              imageUrl={product.imageUrl}
+                              illustrationKey={product.illustrationKey}
+                              alt={`${product.name} merek ${product.brand}`}
+                              className={
+                                isSold
+                                  ? 'opacity-70 grayscale-[25%] transition-transform duration-300 group-hover:scale-[1.03]'
+                                  : 'transition-transform duration-300 group-hover:scale-[1.04]'
+                              }
+                            />
+                            <span
+                              className={`absolute top-2.5 left-2.5 px-2 py-0.5 text-[10px] font-semibold tracking-wider uppercase ${
+                                isSold
+                                  ? 'bg-[#1C241E]/90 text-white'
+                                  : 'bg-[#FAF9F6]/92 text-[#334B3B]'
+                              }`}
+                            >
+                              {isSold ? 'SOLD OUT' : '100% WASHED & CURATED'}
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => onToggleWishlist(product.id)}
+                            aria-pressed={isWishlisted}
+                            aria-label={
+                              isWishlisted
+                                ? `Hapus ${product.name} dari wishlist`
+                                : `Simpan ${product.name} ke wishlist`
                             }
-                          />
-                          <span
-                            className={`absolute top-2.5 left-2.5 px-2 py-0.5 text-[10px] font-semibold tracking-wider uppercase ${
-                              isSold
-                                ? 'bg-[#1C241E]/90 text-white'
-                                : 'bg-[#FAF9F6]/92 text-[#334B3B]'
+                            className={`absolute top-2 right-2 h-7 w-7 inline-flex items-center justify-center transition-colors cursor-pointer ${
+                              isWishlisted
+                                ? 'bg-[#334B3B] text-white'
+                                : 'bg-[#FAF9F6]/85 text-[#4E564F] hover:text-[#1C241E] hover:bg-white'
                             }`}
                           >
-                            {isSold ? 'SOLD OUT' : '100% WASHED & CURATED'}
-                          </span>
-                        </button>
+                            <Heart
+                              className={`h-3.5 w-3.5 ${
+                                isWishlisted ? 'fill-current' : ''
+                              }`}
+                            />
+                          </button>
+                        </div>
 
                         <div className="pt-3 space-y-1">
                           <h3 className="text-xs sm:text-[13px] font-semibold text-[#1C241E] leading-snug">

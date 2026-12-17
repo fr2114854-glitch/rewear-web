@@ -1,4 +1,4 @@
-import type { Order, Product, SellSubmission } from '../types';
+import type { AuthUser, Order, Product, SellSubmission } from '../types';
 
 export const HERO_STUDIO_IMAGE =
   '/src/assets/images/hero_rewear_studio_1796953268542.jpg';
@@ -242,12 +242,27 @@ export const SEED_PRODUCTS: Product[] = [
   },
 ];
 
+export const DEMO_USERS: AuthUser[] = [
+  {
+    id: 'usr-demo-1',
+    fullName: 'Nadia Kusuma',
+    email: 'pembeli@rewear.id',
+    whatsapp: '081234567890',
+    password: '123456',
+    role: 'Pembeli',
+    createdAt: '2026-12-01',
+  },
+];
+
 export const SEED_ORDERS: Order[] = [
   {
     id: 'ORD-RW-202601',
     customerName: 'Aulia Rahma',
     whatsapp: '081234567890',
     shippingAddress: 'Jl. Dharmawangsa No. 42, Gubeng, Surabaya',
+    shippingArea: 'Surabaya & Sidoarjo',
+    courier: 'J&T Reguler',
+    shippingCost: 8000,
     items: [
       {
         productId: 'rw-09',
@@ -262,7 +277,7 @@ export const SEED_ORDERS: Order[] = [
     subtotal: 82000,
     discountAmount: 12300,
     promoCodeApplied: 'REWEAR15',
-    total: 69700,
+    total: 77700,
     status: 'Selesai',
     createdAt: '2026-12-07 14:20',
   },
@@ -271,6 +286,9 @@ export const SEED_ORDERS: Order[] = [
     customerName: 'Dimas Prasetyo',
     whatsapp: '085711223344',
     shippingAddress: 'Perumahan Taman Pinang Indah Blok C-8, Sidoarjo',
+    shippingArea: 'Surabaya & Sidoarjo',
+    courier: 'Ambil di Tempat / COD',
+    shippingCost: 0,
     items: [
       {
         productId: 'rw-01',

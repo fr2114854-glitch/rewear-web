@@ -1,8 +1,14 @@
-import { Menu, ShoppingBag, X } from 'lucide-react';
+import { Menu, ShoppingBag, User, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { UserRole } from '../types';
+import type { AuthUser, UserRole } from '../types';
 
-export type ActivePage = 'catalog' | 'detail' | 'sell' | 'orders' | 'admin';
+export type ActivePage =
+  | 'catalog'
+  | 'detail'
+  | 'sell'
+  | 'orders'
+  | 'admin'
+  | 'account';
 
 interface NavbarProps {
   activePage: ActivePage;
@@ -13,6 +19,8 @@ interface NavbarProps {
   onGoAbout: () => void;
   onGoOrders: () => void;
   onGoAdmin: () => void;
+  onGoAccount: () => void;
+  currentUser: AuthUser | null;
   activeRole: UserRole;
   onRoleChange: (role: UserRole) => void;
   cartCount: number;
@@ -28,6 +36,8 @@ export function Navbar({
   onGoAbout,
   onGoOrders,
   onGoAdmin,
+  onGoAccount,
+  currentUser,
   activeRole,
   onRoleChange,
   cartCount,
@@ -228,6 +238,28 @@ export function Navbar({
 
           <button
             type="button"
+            onClick={() => handleAction(onGoAccount)}
+            aria-label={
+              currentUser
+                ? `My Account (${currentUser.fullName})`
+                : 'My Account'
+            }
+            title={currentUser ? `My Account (${currentUser.fullName})` : 'My Account'}
+            className={`relative inline-flex items-center justify-center h-8 w-8 transition-colors shrink-0 cursor-pointer border ${
+              activePage === 'account'
+                ? isTransparentHeroNav
+                  ? 'border-white bg-white text-[#1C241E]'
+                  : 'border-[#1C241E] bg-[#1C241E] text-[#FAF9F6]'
+                : isTransparentHeroNav
+                  ? 'border-transparent text-white/90 hover:text-white hover:border-white/50'
+                  : 'border-transparent text-[#1C241E] hover:bg-[#EFECE6]'
+            }`}
+          >
+            <User className="h-4 w-4" strokeWidth={1.75} />
+          </button>
+
+          <button
+            type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
             aria-label={mobileMenuOpen ? 'Tutup menu' : 'Buka menu navigasi'}
             aria-expanded={mobileMenuOpen}
@@ -267,6 +299,13 @@ export function Navbar({
             className="w-full text-left px-3 py-2 text-xs font-semibold tracking-[0.12em] uppercase hover:bg-[#EFECE6]"
           >
             PESANAN
+          </button>
+          <button
+            type="button"
+            onClick={() => handleAction(onGoAccount)}
+            className="w-full text-left px-3 py-2 text-xs font-semibold tracking-[0.12em] uppercase hover:bg-[#EFECE6]"
+          >
+            MY ACCOUNT
           </button>
           <button
             type="button"

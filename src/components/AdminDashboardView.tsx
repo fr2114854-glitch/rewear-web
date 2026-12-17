@@ -1,9 +1,11 @@
 import {
   ArrowRight,
+  Ban,
   CheckCircle2,
   ClipboardList,
   PackageCheck,
   Plus,
+  RotateCcw,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import type {
@@ -32,6 +34,8 @@ interface AdminDashboardViewProps {
   ) => void;
   onToggleProductStock: (productId: string) => void;
   onAdvanceOrderStatus: (orderId: string, nextStatus: OrderStatus) => void;
+  onApproveReturn: (orderId: string) => void;
+  onRejectReturn: (orderId: string) => void;
   onAdvanceSellStatus: (
     submissionId: string,
     nextStatus: SellSubmissionStatus
@@ -79,6 +83,8 @@ export function AdminDashboardView({
   onAddProduct,
   onToggleProductStock,
   onAdvanceOrderStatus,
+  onApproveReturn,
+  onRejectReturn,
   onAdvanceSellStatus,
 }: AdminDashboardViewProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>('catalog');
@@ -529,12 +535,28 @@ export function AdminDashboardView({
         <div className="space-y-4">
           {orders.map((order) => {
             const nextStatus = getNextOrderStatus(order.status);
+            const isWaitingConfirm = order.status === 'Menunggu Konfirmasi';
+            const isCancelled = order.status === 'Dibatalkan';
+            const isReturnPending = order.status === 'Pengajuan Retur';
+            const isReturned = order.status === 'Diretur (Dana Dikembalikan)';
+            const isCompleted = order.status === 'Selesai';
+
+            const badgeClass = isCompleted
+              ? 'bg-[#EAF0EB] border-[#C9D9CD] text-[#334B3B]'
+              : isCancelled
+                ? 'bg-[#FBF0EE] border-[#DFB9B2] text-[#8E2E1D]'
+                : isReturnPending
+                  ? 'bg-[#FEF5E6] border-[#E8C98E] text-[#9A5B13]'
+                  : isReturned
+                    ? 'bg-[#EDF3F7] border-[#BDD1DE] text-[#2F5266]'
+                    : 'bg-[#F2EFE8] border-[#D8D3C8] text-[#1C241E]';
+
             return (
               <article
                 key={order.id}
-                className="bg-white border border-[#E4E0D8] rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                className="bg-white border border-[#E4E0D8] rounded-xl p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4"
               >
-                <div className="space-y-1">
+                <div className="space-y-1.5 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono text-xs font-semibold text-[#1C241E]">
                       {order.id}
@@ -542,7 +564,9 @@ export function AdminDashboardView({
                     <span className="text-xs text-[#666F67]">
                       · {order.createdAt}
                     </span>
-                    <span className="text-xs font-semibold px-2 py-0.5 rounded bg-[#F2EFE8] border border-[#D8D3C8] text-[#1C241E]">
+                    <span
+                      className={`text-xs font-semibold px-2 py-0.5 rounded border ${badgeClass}`}
+                    >
                       {order.status}
                     </span>
                   </div>
@@ -555,10 +579,79 @@ export function AdminDashboardView({
                       {formatRupiah(order.total)}
                     </span>
                   </p>
+
+                  {isReturnPending && order.returnRequest && (
+                    <div className="mt-2 rounded-lg bg-[#FEF5E6] border border-[#E8C98E] p-3 text-xs text-[#7D470A] space-y-1">
+                      <p className="font-semibold">
+                        Alasan Retur: {order.returnRequest.reason}
+                      </p>
+                      <p>Keterangan: {order.returnRequest.notes}</p>
+                      {order.returnRequest.photoFileName && (
+                        <div className="flex items-center gap-2 pt-1">
+                          {order.returnRequest.photoPreviewUrl && (
+                            <img
+                              src={order.returnRequest.photoPreviewUrl}
+                              alt="Bukti retur pembeli"
+                              className="h-9 w-9 rounded object-cover border border-black/15"
+                            />
+                          )}
+                          <span>
+                            Lampiran: {order.returnRequest.photoFileName}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {isCompleted && order.returnRequest?.decisionNote && (
+                    <p className="text-xs text-[#8E2E1D] bg-[#FDF3F1] border border-[#E2BDB5] rounded px-2.5 py-1.5 mt-1">
+                      {order.returnRequest.decisionNote}
+                    </p>
+                  )}
                 </div>
 
-                <div className="shrink-0">
-                  {nextStatus ? (
+                <div className="shrink-0 flex flex-wrap items-center gap-2">
+                  {isCancelled ? (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FBF0EE] border border-[#DFB9B2] text-xs font-semibold text-[#8E2E1D]">
+                      <Ban className="h-3.5 w-3.5" />
+                      <span>Dibatalkan Pembeli</span>
+                    </span>
+                  ) : isReturnPending ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onApproveReturn(order.id)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#334B3B] text-[#FAF9F6] text-xs font-semibold hover:bg-[#273B2E] transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span>Setujui Retur</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onRejectReturn(order.id)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-[#B85C4B] text-[#8E2E1D] text-xs font-semibold hover:bg-[#FDF3F1] transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <Ban className="h-3.5 w-3.5" />
+                        <span>Tolak Retur</span>
+                      </button>
+                    </>
+                  ) : isReturned ? (
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2F5266]">
+                      <RotateCcw className="h-4 w-4" />
+                      <span>Diretur · Stok Kembali Ready</span>
+                    </span>
+                  ) : isWaitingConfirm ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onAdvanceOrderStatus(order.id, 'Diproses')
+                      }
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#334B3B] text-[#FAF9F6] text-xs font-semibold hover:bg-[#273B2E] transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <span>Konfirmasi Pesanan</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  ) : nextStatus ? (
                     <button
                       type="button"
                       onClick={() => onAdvanceOrderStatus(order.id, nextStatus)}

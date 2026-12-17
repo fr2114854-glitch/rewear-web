@@ -11,6 +11,9 @@ import {
 
 interface SellToReWearViewProps {
   submissions: SellSubmission[];
+  totalSubmissionCount?: number;
+  isLoggedIn?: boolean;
+  onGoLogin?: () => void;
   onSubmitSell: (
     payload: Omit<
       SellSubmission,
@@ -27,6 +30,9 @@ const CONDITIONS: ConditionGrade[] = [
 
 export function SellToReWearView({
   submissions,
+  totalSubmissionCount,
+  isLoggedIn = true,
+  onGoLogin,
   onSubmitSell,
 }: SellToReWearViewProps) {
   const [sellerName, setSellerName] = useState('');
@@ -47,7 +53,7 @@ export function SellToReWearView({
   // Base 10 initial suppliers + newly submitted records
   const currentSupplierCount = Math.min(
     EARLY_SUPPLIER_LIMIT,
-    10 + submissions.length
+    10 + (totalSubmissionCount ?? submissions.length)
   );
   const parsedQty = Number.parseInt(quantity, 10);
   const previewCashback = calculateSellCashback(
@@ -414,9 +420,21 @@ export function SellToReWearView({
           </div>
 
           {submissions.length === 0 ? (
-            <div className="bg-white border border-[#E4E0D8] rounded-xl p-6 text-sm text-[#5A625B]">
-              Belum ada pengajuan yang masuk. Kirim formulir di samping untuk
-              mulai menjual pakaianmu.
+            <div className="bg-white border border-[#E4E0D8] rounded-xl p-6 text-sm text-[#5A625B] space-y-3">
+              <p>
+                {!isLoggedIn
+                  ? 'Silakan login untuk melihat riwayat pengajuan jual baju Anda.'
+                  : 'Belum ada pengajuan yang masuk pada akun ini. Kirim formulir di samping untuk mulai menjual pakaianmu.'}
+              </p>
+              {!isLoggedIn && onGoLogin && (
+                <button
+                  type="button"
+                  onClick={onGoLogin}
+                  className="inline-flex items-center px-4 py-2 rounded-lg bg-[#334B3B] text-white text-xs font-semibold hover:bg-[#273B2E] transition-colors cursor-pointer"
+                >
+                  Login ke Akun
+                </button>
+              )}
             </div>
           ) : (
             <div className="space-y-4" data-testid="sell-submissions-list">
